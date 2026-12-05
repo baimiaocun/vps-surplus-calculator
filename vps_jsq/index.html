@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VPS 剩余价值计算器 · 精准估值 </title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+            mono: ['JetBrains Mono', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    .promo-banner {
+      background: linear-gradient(90deg, #3B66F5 0%, #5884FA 100%);
+      box-shadow: 0 8px 20px -6px rgba(59, 102, 245, 0.36);
+    }
+
+    /* 卡片三种皮肤 */
+    .card-skin-aurora {
+      background: radial-gradient(120% 100% at 0% 0%, #1e293b 0%, #0f172a 55%, #090d16 100%);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .card-skin-frost {
+      background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+    }
+    .card-skin-terminal {
+      background: linear-gradient(160deg, #090d0b 0%, #0d1512 100%);
+      color: #ecfdf5;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim { animation: fadeSlide 0.2s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-medium shadow-lg toast-anim">
+    <span id="toast-icon">✓</span>
+    <span id="toast-msg">操作成功</span>
+  </div>
+
+  <div class="max-w-[1020px] mx-auto px-4 sm:px-6 py-4 sm:py-5">
+
+    <!-- 顶部导航栏 -->
+    <header class="flex items-center justify-between gap-3 mb-3.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
+          VPS
+        </div>
+        <div class="flex items-baseline gap-2.5 truncate">
+          <h1 id="site-title" contenteditable="true" spellcheck="false" title="点击可自定义标题"
+              class="text-lg sm:text-xl font-bold tracking-tight outline-none focus:ring-2 focus:ring-blue-500/40 rounded px-1 -ml-1 truncate">
+            VPS 剩余价值计算器
+          </h1>
+          <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">精准汇率 · 交易估值</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-refresh-rate" onclick="fetchLiveRates(true)" title="刷新实时汇率"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-blue-400 transition">
+          <span id="rate-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="rate-status-text" class="text-slate-600 dark:text-slate-300">实时汇率</span>
+        </button>
+
+        <!-- 三态主题切换 -->
+        <div class="inline-flex rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-0.5 text-xs">
+          <button onclick="setTheme('light')" data-theme-btn="light" class="px-2.5 py-1 rounded-lg transition" title="浅色">☀️</button>
+          <button onclick="setTheme('dark')" data-theme-btn="dark" class="px-2.5 py-1 rounded-lg transition" title="深色">🌙</button>
+          <button onclick="setTheme('system')" data-theme-btn="system" class="px-2.5 py-1 rounded-lg transition" title="跟随系统">💻</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 精简皇家蓝渐变推广条 -->
+    <div id="promo-banner" class="promo-banner relative rounded-2xl px-4 py-2.5 mb-4 text-white transition-all">
+      <div class="flex items-center justify-between gap-3 pr-6">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <svg class="w-4 h-4 shrink-0 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2l8.5 5v10L12 22l-8.5-5V7L12 2z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V8m0 0l-3.5 3.5M12 8l3.5 3.5"/>
+          </svg>
+
+          <a id="promo-main-link" href="https://www.dmit.io/aff.php?aff=22291" target="_blank" rel="noopener noreferrer"
+             class="font-bold text-xs sm:text-sm tracking-wide hover:underline truncate">
+            DMIT 香港 & 美国 & 日本三网CN2GIA VPS 推荐
+          </a>
+
+          <span id="promo-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F25461] text-white shrink-0">
+            限时
+          </span>
+
+          <div class="hidden md:flex items-center gap-1.5 shrink-0">
+            <a id="promo-hk-link" href="https://www.dmit.io/aff.php?aff=22291" target="_blank" rel="noopener noreferrer"
+               class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/15 hover:bg-white/25 transition">
+              HK 香港
+            </a>
+            <a id="promo-us-link" href="https://www.dmit.io/aff.php?aff=22291" target="_blank" rel="noopener noreferrer"
+               class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/15 hover:bg-white/25 transition">
+              US 美国
+            <a id="promo-us-link" href="https://www.dmit.io/aff.php?aff=22291" target="_blank" rel="noopener noreferrer"
+               class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/15 hover:bg-white/25 transition">
+              US 日本
+            </a>
+          </div>
+        </div>
+
+        <a id="promo-cta-link" href="https://www.dmit.io/aff.php?aff=22291" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-white text-[#3B66F5] hover:bg-blue-50 transition shrink-0">
+          立即查看 →
+        </a>
+      </div>
+
+      <button onclick="document.getElementById('promo-banner').remove()" title="关闭推荐"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/15 text-xs transition">
+        ✕
+      </button>
+    </div>
+
+    <!-- 主体双栏工作台（适度留白与行距） -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- 左侧：参数配置区 (7列) -->
+      <section class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+
+        <!-- 1. 套餐名称与商家 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">商家 / 套餐名称</label>
+            <input id="vps-name" type="text" value="DMIT HKG.Pro.MongKok" placeholder="例如：DMIT LAX.Pro.Malibu"
+                   oninput="recalc()"
+                   class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:border-blue-500 transition" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">配置 / 线路备注 (可选)</label>
+            <input id="vps-spec" type="text" value="1C / 1G / 20G / 500G@1Gbps" placeholder="例如：2C2G / 三网CN2 GIA"
+                   oninput="recalc()"
+                   class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:border-blue-500 transition" />
+          </div>
+        </div>
+
+        <!-- 2. 币种 + 续费金额 + 实时汇率 -->
+        <div class="grid grid-cols-12 gap-2.5">
+          <div class="col-span-4 sm:col-span-3">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">结算币种</label>
+            <select id="currency" onchange="onCurrencyChange()"
+                    class="w-full h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:border-blue-500 transition">
+              <option value="USD">USD ($)</option>
+              <option value="CNY">CNY (¥)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="HKD">HKD (HK$)</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="CAD">CAD (C$)</option>
+              <option value="AUD">AUD (A$)</option>
+              <option value="SGD">SGD (S$)</option>
+              <option value="TWD">TWD (NT$)</option>
+              <option value="KRW">KRW (₩)</option>
+              <option value="RUB">RUB (₽)</option>
+            </select>
+          </div>
+
+          <div class="col-span-4 sm:col-span-4">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">续费价格</label>
+            <input id="price" type="number" step="0.01" min="0" value="39.90" oninput="recalc()"
+                   class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-mono font-semibold focus:outline-none focus:border-blue-500 transition" />
+          </div>
+
+          <div class="col-span-4 sm:col-span-5">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium text-slate-500 dark:text-slate-400">对 CNY 汇率</label>
+              <button id="btn-reset-rate" onclick="resetRateToLive()" class="hidden text-[11px] text-blue-600 dark:text-blue-400 hover:underline">
+                恢复实时
+              </button>
+            </div>
+            <input id="exchange-rate" type="number" step="0.0001" min="0.0001" value="7.2450" oninput="onManualRateInput()"
+                   class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:border-blue-500 transition" />
+          </div>
+        </div>
+
+        <!-- 3. 付款周期 + 自定义周期天数 -->
+        <div class="grid grid-cols-12 gap-2.5 items-end">
+          <div class="col-span-8 sm:col-span-9">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">付款周期</label>
+            <div class="grid grid-cols-6 gap-1.5" id="cycle-btns">
+              <button type="button" onclick="selectCycle(30, this)" class="cycle-btn h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition">月付</button>
+              <button type="button" onclick="selectCycle(90, this)" class="cycle-btn h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition">季付</button>
+              <button type="button" onclick="selectCycle(180, this)" class="cycle-btn h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition">半年</button>
+              <button type="button" onclick="selectCycle(365, this)" class="cycle-btn active h-9 rounded-xl text-xs font-semibold bg-blue-600 text-white border border-blue-600 transition">年付</button>
+              <button type="button" onclick="selectCycle(730, this)" class="cycle-btn h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition">两年</button>
+              <button type="button" onclick="selectCycle(1095, this)" class="cycle-btn h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition">三年</button>
+            </div>
+          </div>
+          <div class="col-span-4 sm:col-span-3">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">周期天数</label>
+            <input id="cycle-days" type="number" min="1" value="365" oninput="onCustomCycleInput()"
+                   class="w-full h-9 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-mono text-center focus:outline-none focus:border-blue-500 transition" />
+          </div>
+        </div>
+
+        <!-- 4. 交易日期 + 到期时间 + 剩余天数 (三列双向联动) -->
+        <div class="grid grid-cols-12 gap-2.5">
+          <div class="col-span-6 sm:col-span-4">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium text-slate-500 dark:text-slate-400">交易日期</label>
+              <button type="button" onclick="setTradeDateToday()" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline">今天</button>
+            </div>
+            <input id="trade-date" type="date" onchange="onTradeDateChange()"
+                   class="w-full h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:outline-none focus:border-blue-500 transition" />
+          </div>
+
+          <div class="col-span-6 sm:col-span-5">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium text-slate-500 dark:text-slate-400">到期时间</label>
+              <div class="flex gap-1.5 text-[11px] text-blue-600 dark:text-blue-400">
+                <button type="button" onclick="addDaysToExpire(30)" class="hover:underline">+30天</button>
+                <span>·</span>
+                <button type="button" onclick="addDaysToExpire(365)" class="hover:underline">+1年</button>
+              </div>
+            </div>
+            <input id="expire-date" type="date" onchange="onExpireDateChange()"
+                   class="w-full h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:outline-none focus:border-blue-500 transition" />
+          </div>
+
+          <div class="col-span-12 sm:col-span-3">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">剩余天数</label>
+            <div class="relative">
+              <input id="remain-days" type="number" min="0" value="180" oninput="onRemainDaysInput()"
+                     class="w-full h-10 pl-3 pr-7 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-mono font-semibold text-blue-600 dark:text-blue-400 focus:outline-none focus:border-blue-500 transition" />
+              <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">天</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. 交易溢价 + 卡片皮肤 -->
+        <div class="grid grid-cols-12 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="col-span-12 sm:col-span-7">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium text-slate-500 dark:text-slate-400">交易溢价 (支持负数折价)</label>
+              <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
+                <button type="button" id="prem-mode-cny" onclick="setPremiumMode('cny')" class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 font-semibold shadow-2xs">¥ 金额</button>
+                <button type="button" id="prem-mode-pct" onclick="setPremiumMode('pct')" class="px-2 py-0.5 rounded-md text-slate-500">% 比例</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="premium-val" type="number" step="1" value="0" oninput="recalc()"
+                     class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold focus:outline-none focus:border-blue-500 transition" />
+              <button type="button" onclick="adjustPremium(-10)" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-mono transition">-10</button>
+              <button type="button" onclick="adjustPremium(10)" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-mono transition">+10</button>
+              <button type="button" onclick="setPremiumZero()" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs transition">平出</button>
+            </div>
+          </div>
+
+          <div class="col-span-12 sm:col-span-5">
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">卡片皮肤</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="setCardSkin('aurora')" data-skin-btn="aurora"
+                      class="skin-btn h-9 rounded-xl text-xs font-medium bg-slate-900 text-white border-2 border-blue-500 transition">
+                极光
+              </button>
+              <button type="button" onclick="setCardSkin('frost')" data-skin-btn="frost"
+                      class="skin-btn h-9 rounded-xl text-xs font-medium bg-slate-100 text-slate-800 border border-slate-300 transition">
+                磨砂
+              </button>
+              <button type="button" onclick="setCardSkin('terminal')" data-skin-btn="terminal"
+                      class="skin-btn h-9 rounded-xl text-xs font-medium bg-emerald-950 text-emerald-300 border border-emerald-800 transition">
+                极客
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧：实时交易分享卡片与导出操作 (5列) -->
+      <section class="lg:col-span-5 space-y-3.5">
+
+        <!-- 实时渲染预览卡片 -->
+        <div id="preview-card" class="card-skin-aurora rounded-2xl p-5 shadow-lg transition-all duration-200 relative overflow-hidden">
+          <div class="flex items-start justify-between gap-2.5 mb-4">
+            <div class="min-w-0">
+              <div class="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider opacity-70 font-semibold mb-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>VPS 剩余价值评估单</span>
+              </div>
+              <h2 id="card-title" class="text-lg font-bold truncate leading-snug">DMIT HKG.Pro.MongKok</h2>
+              <p id="card-spec" class="text-xs opacity-70 truncate mt-1">1C / 1G / 20G / 500G@1Gbps</p>
+            </div>
+            <span id="card-cycle-badge" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/10 border border-white/15 shrink-0">
+              年付 · 365天
+            </span>
+          </div>
+
+          <!-- 核心估值金额 -->
+          <div class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/15 dark:bg-white/5 border border-current/10 mb-4">
+            <div>
+              <div class="text-xs opacity-70">剩余价值 (折合 CNY)</div>
+              <div class="text-2xl font-bold font-mono tracking-tight mt-1">
+                ¥<span id="card-remain-cny">142.54</span>
+              </div>
+              <div class="text-xs opacity-65 font-mono mt-1">
+                ≈ <span id="card-remain-orig">$19.67</span>
+              </div>
+            </div>
+            <div class="border-l border-current/10 pl-3">
+              <div class="text-xs opacity-70 flex items-center justify-between gap-1">
+                <span>建议交易总价</span>
+                <span id="card-prem-tag" class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">平价</span>
+              </div>
+              <div class="text-2xl font-bold font-mono tracking-tight text-blue-400 mt-1">
+                ¥<span id="card-total-cny">142.54</span>
+              </div>
+              <div class="text-xs opacity-65 font-mono mt-1">
+                日均 ¥<span id="card-daily-cny">0.79</span>/天
+              </div>
+            </div>
+          </div>
+
+          <!-- 详细参数明细（行距更舒展） -->
+          <div class="space-y-2.5 text-xs leading-relaxed">
+            <div class="flex justify-between items-center">
+              <span class="opacity-65">续费价格 / 汇率</span>
+              <span id="card-price-rate" class="font-mono font-medium">39.90 USD · 1:7.2450</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="opacity-65">交易日期 → 到期日期</span>
+              <span id="card-date-range" class="font-mono font-medium">2026-12-05 → 2027-06-03</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="opacity-65">剩余有效时长</span>
+              <span class="font-mono font-semibold"><span id="card-remain-days">180</span> 天 (<span id="card-remain-pct">49.3%</span>)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 导出与分享按钮组 -->
+        <div class="space-y-2.5">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="exportCardImage('download')"
+                    class="h-10 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <span>📥</span> 保存 2x 图片
+            </button>
+            <button type="button" onclick="exportCardImage('copy')"
+                    class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <span>🖼️</span> 复制卡片图片
+            </button>
+          </div>
+
+          <!-- 全宽按钮完整展示 NodeSeek 发帖文案复制 -->
+          <button type="button" onclick="copyNodeSeekPost()"
+                  class="w-full h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap transition">
+            <span>📋</span> 复制 NodeSeek 发帖格式
+          </button>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- 隐藏高清 Canvas 用于 2x 卡片渲染导出 -->
+  <canvas id="export-canvas" width="880" height="520" class="hidden"></canvas>
+
+  <script>
+    /**
+     * ==========================================
+     * 顶部推广横幅集中配置区 (部署到 VPS 后可直接修改这里)
+     * ==========================================
+     */
+    const PROMO_CONFIG = {
+      enabled: true,
+      title: 'DMIT 香港 & 美国 & 日本三网CN2GIA VPS 推荐',
+      badgeText: '限时',
+      url: 'https://www.dmit.io/aff.php?aff=22291',
+      hkUrl: 'https://www.dmit.io/aff.php?aff=22291',
+      usUrl: 'https://www.dmit.io/aff.php?aff=22291'
+    };
+
+    // 基准参考汇率 (1 外币 = ? CNY)
+    const FALLBACK_RATES = {
+      CNY: 1.0000,
+      USD: 7.2450,
+      EUR: 7.8520,
+      GBP: 9.1840,
+      HKD: 0.9310,
+      JPY: 0.0482,
+      CAD: 5.2180,
+      AUD: 4.7350,
+      SGD: 5.3960,
+      TWD: 0.2245,
+      KRW: 0.0052,
+      RUB: 0.0745
+    };
+
+    const CURRENCY_SYMBOLS = {
+      CNY: '¥', USD: '$', EUR: '€', GBP: '£', HKD: 'HK$',
+      JPY: '¥', CAD: 'C$', AUD: 'A$', SGD: 'S$', TWD: 'NT$', KRW: '₩', RUB: '₽'
+    };
+
+    const CYCLE_LABELS = {
+      30: '月付', 90: '季付', 180: '半年付', 365: '年付', 730: '两年付', 1095: '三年付'
+    };
+
+    let liveRates = { ...FALLBACK_RATES };
+    let isManualRate = false;
+    let premiumMode = 'cny'; // 'cny' | 'pct'
+    let currentSkin = 'aurora';
+    let lastResult = {};
+
+    // 初始化应用
+    window.addEventListener('DOMContentLoaded', () => {
+      initPromoBanner();
+      initTheme();
+      initDates();
+      fetchLiveRates(false);
+      recalc();
+    });
+
+    function initPromoBanner() {
+      const banner = document.getElementById('promo-banner');
+      if (!PROMO_CONFIG.enabled) {
+        banner.remove();
+        return;
+      }
+      document.getElementById('promo-main-link').textContent = PROMO_CONFIG.title;
+      document.getElementById('promo-main-link').href = PROMO_CONFIG.url;
+      document.getElementById('promo-badge').textContent = PROMO_CONFIG.badgeText;
+      document.getElementById('promo-hk-link').href = PROMO_CONFIG.hkUrl || PROMO_CONFIG.url;
+      document.getElementById('promo-us-link').href = PROMO_CONFIG.usUrl || PROMO_CONFIG.url;
+      document.getElementById('promo-cta-link').href = PROMO_CONFIG.url;
+    }
+
+    // 日期工具函数
+    function formatDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseLocalDate(str) {
+      if (!str) return new Date();
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function initDates() {
+      const today = new Date();
+      const expire = new Date(today);
+      expire.setDate(today.getDate() + 180);
+      document.getElementById('trade-date').value = formatDateStr(today);
+      document.getElementById('expire-date').value = formatDateStr(expire);
+      document.getElementById('remain-days').value = 180;
+    }
+
+    function setTradeDateToday() {
+      const today = new Date();
+      document.getElementById('trade-date').value = formatDateStr(today);
+      onTradeDateChange();
+    }
+
+    // 修改交易日期 -> 重新计算剩余天数
+    function onTradeDateChange() {
+      const tradeStr = document.getElementById('trade-date').value;
+      const expireStr = document.getElementById('expire-date').value;
+      if (!tradeStr || !expireStr) return;
+      const diff = Math.round((parseLocalDate(expireStr) - parseLocalDate(tradeStr)) / 86400000);
+      document.getElementById('remain-days').value = Math.max(0, diff);
+      recalc();
+    }
+
+    // 修改到期日期 -> 重新计算剩余天数
+    function onExpireDateChange() {
+      onTradeDateChange();
+    }
+
+    // 快捷增加到期天数
+    function addDaysToExpire(days) {
+      const tradeStr = document.getElementById('trade-date').value || formatDateStr(new Date());
+      const base = parseLocalDate(tradeStr);
+      base.setDate(base.getDate() + days);
+      document.getElementById('expire-date').value = formatDateStr(base);
+      document.getElementById('remain-days').value = days;
+      recalc();
+    }
+
+    // 反向输入剩余天数 -> 基于交易日期推算到期日期
+    function onRemainDaysInput() {
+      const days = Math.max(0, parseInt(document.getElementById('remain-days').value || '0', 10));
+      const tradeStr = document.getElementById('trade-date').value || formatDateStr(new Date());
+      const target = parseLocalDate(tradeStr);
+      target.setDate(target.getDate() + days);
+      document.getElementById('expire-date').value = formatDateStr(target);
+      recalc();
+    }
+
+    // 周期按钮选择
+    function selectCycle(days, btnEl) {
+      document.getElementById('cycle-days').value = days;
+      document.querySelectorAll('.cycle-btn').forEach(b => {
+        b.classList.remove('active', 'bg-blue-600', 'text-white', 'border-blue-600', 'font-semibold');
+        b.classList.add('border-slate-200', 'dark:border-slate-700', 'font-medium');
+      });
+      if (btnEl) {
+        btnEl.classList.add('active', 'bg-blue-600', 'text-white', 'border-blue-600', 'font-semibold');
+        btnEl.classList.remove('border-slate-200', 'dark:border-slate-700', 'font-medium');
+      }
+      recalc();
+    }
+
+    function onCustomCycleInput() {
+      document.querySelectorAll('.cycle-btn').forEach(b => {
+        b.classList.remove('active', 'bg-blue-600', 'text-white', 'border-blue-600', 'font-semibold');
+        b.classList.add('border-slate-200', 'dark:border-slate-700', 'font-medium');
+      });
+      recalc();
+    }
+
+    // 多源并发获取实时汇率
+    async function fetchLiveRates(manualNotify = false) {
+      const dot = document.getElementById('rate-dot');
+      const statusText = document.getElementById('rate-status-text');
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      statusText.textContent = '更新中...';
+
+      const endpoints = [
+        fetch('https://open.er-api.com/v6/latest/CNY').then(r => r.json()).then(data => {
+          if (data && data.rates) {
+            const parsed = { CNY: 1 };
+            Object.keys(FALLBACK_RATES).forEach(code => {
+              if (code !== 'CNY' && data.rates[code]) {
+                parsed[code] = +(1 / data.rates[code]).toFixed(4);
+              }
+            });
+            return parsed;
+          }
+          throw new Error('Invalid er-api');
+        }),
+        fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cny.json').then(r => r.json()).then(data => {
+          if (data && data.cny) {
+            const parsed = { CNY: 1 };
+            Object.keys(FALLBACK_RATES).forEach(code => {
+              const lc = code.toLowerCase();
+              if (code !== 'CNY' && data.cny[lc]) {
+                parsed[code] = +(1 / data.cny[lc]).toFixed(4);
+              }
+            });
+            return parsed;
+          }
+          throw new Error('Invalid currency-api');
+        })
+      ];
+
+      try {
+        const result = await Promise.any(endpoints);
+        liveRates = { ...liveRates, ...result };
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        statusText.textContent = '实时汇率';
+        if (!isManualRate) {
+          const cur = document.getElementById('currency').value;
+          document.getElementById('exchange-rate').value = liveRates[cur].toFixed(4);
+          recalc();
+        }
+        if (manualNotify) showToast('已同步最新实时汇率');
+      } catch (e) {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        statusText.textContent = '参考汇率';
+        if (manualNotify) showToast('网络受限，当前使用内置参考汇率');
+      }
+    }
+
+    function onCurrencyChange() {
+      const cur = document.getElementById('currency').value;
+      isManualRate = false;
+      document.getElementById('btn-reset-rate').classList.add('hidden');
+      document.getElementById('exchange-rate').value = (liveRates[cur] || 1).toFixed(4);
+      recalc();
+    }
+
+    function onManualRateInput() {
+      isManualRate = true;
+      document.getElementById('btn-reset-rate').classList.remove('hidden');
+      recalc();
+    }
+
+    function resetRateToLive() {
+      const cur = document.getElementById('currency').value;
+      isManualRate = false;
+      document.getElementById('btn-reset-rate').classList.add('hidden');
+      document.getElementById('exchange-rate').value = (liveRates[cur] || 1).toFixed(4);
+      recalc();
+      showToast('已恢复实时基准汇率');
+    }
+
+    // 溢价控制
+    function setPremiumMode(mode) {
+      premiumMode = mode;
+      const btnCny = document.getElementById('prem-mode-cny');
+      const btnPct = document.getElementById('prem-mode-pct');
+      if (mode === 'cny') {
+        btnCny.className = 'px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 font-semibold shadow-2xs';
+        btnPct.className = 'px-2 py-0.5 rounded-md text-slate-500';
+      } else {
+        btnPct.className = 'px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 font-semibold shadow-2xs';
+        btnCny.className = 'px-2 py-0.5 rounded-md text-slate-500';
+      }
+      recalc();
+    }
+
+    function adjustPremium(delta) {
+      const el = document.getElementById('premium-val');
+      el.value = (parseFloat(el.value || '0') + delta);
+      recalc();
+    }
+
+    function setPremiumZero() {
+      document.getElementById('premium-val').value = 0;
+      recalc();
+    }
+
+    // 核心估值计算与视图同步
+    function recalc() {
+      const name = document.getElementById('vps-name').value.trim() || '未命名 VPS 套餐';
+      const spec = document.getElementById('vps-spec').value.trim() || '标准配置';
+      const currency = document.getElementById('currency').value;
+      const symbol = CURRENCY_SYMBOLS[currency] || '';
+      const price = Math.max(0, parseFloat(document.getElementById('price').value || '0'));
+      const rate = Math.max(0.0001, parseFloat(document.getElementById('exchange-rate').value || '1'));
+      const cycleDays = Math.max(1, parseInt(document.getElementById('cycle-days').value || '365', 10));
+      const remainDays = Math.max(0, parseInt(document.getElementById('remain-days').value || '0', 10));
+      const tradeDate = document.getElementById('trade-date').value || formatDateStr(new Date());
+      const expireDate = document.getElementById('expire-date').value || tradeDate;
+      const premInput = parseFloat(document.getElementById('premium-val').value || '0');
+
+      const ratio = remainDays / cycleDays;
+      const remainOrig = price * ratio;
+      const remainCny = remainOrig * rate;
+      const dailyCny = (price * rate) / cycleDays;
+
+      const premiumCny = premiumMode === 'cny' ? premInput : (remainCny * (premInput / 100));
+      const totalCny = Math.max(0, remainCny + premiumCny);
+      const cycleName = CYCLE_LABELS[cycleDays] || `${cycleDays}天周期`;
+
+      lastResult = {
+        name, spec, currency, symbol, price, rate, cycleDays, cycleName,
+        remainDays, tradeDate, expireDate, ratio, remainOrig, remainCny,
+        dailyCny, premiumCny, totalCny
+      };
+
+      // 更新卡片预览 DOM
+      document.getElementById('card-title').textContent = name;
+      document.getElementById('card-spec').textContent = spec;
+      document.getElementById('card-cycle-badge').textContent = `${cycleName} · ${cycleDays}天`;
+      document.getElementById('card-remain-cny').textContent = remainCny.toFixed(2);
+      document.getElementById('card-remain-orig').textContent = `${symbol}${remainOrig.toFixed(2)} ${currency}`;
+      document.getElementById('card-total-cny').textContent = totalCny.toFixed(2);
+      document.getElementById('card-daily-cny').textContent = dailyCny.toFixed(2);
+      document.getElementById('card-price-rate').textContent = `${price.toFixed(2)} ${currency} · 1:${rate.toFixed(4)}`;
+      document.getElementById('card-date-range').textContent = `${tradeDate} → ${expireDate}`;
+      document.getElementById('card-remain-days').textContent = remainDays;
+      document.getElementById('card-remain-pct').textContent = `${(ratio * 100).toFixed(1)}%`;
+
+      const premTag = document.getElementById('card-prem-tag');
+      if (Math.abs(premiumCny) < 0.01) {
+        premTag.textContent = '平价出';
+        premTag.className = 'text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono';
+      } else if (premiumCny > 0) {
+        premTag.textContent = `溢价 +¥${premiumCny.toFixed(1)}`;
+        premTag.className = 'text-[11px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono';
+      } else {
+        premTag.textContent = `折价 -¥${Math.abs(premiumCny).toFixed(1)}`;
+        premTag.className = 'text-[11px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 font-mono';
+      }
+    }
+
+    // 卡片皮肤切换
+    function setCardSkin(skin) {
+      currentSkin = skin;
+      const card = document.getElementById('preview-card');
+      card.classList.remove('card-skin-aurora', 'card-skin-frost', 'card-skin-terminal');
+      card.classList.add(`card-skin-${skin}`);
+
+      document.querySelectorAll('.skin-btn').forEach(btn => {
+        if (btn.dataset.skinBtn === skin) {
+          btn.classList.add('border-2', 'border-blue-500');
+        } else {
+          btn.classList.remove('border-2', 'border-blue-500');
+        }
+      });
+    }
+
+    // 主题切换
+    function initTheme() {
+      const saved = localStorage.getItem('vps-jsq-theme') || 'system';
+      setTheme(saved);
+    }
+
+    function setTheme(mode) {
+      localStorage.setItem('vps-jsq-theme', mode);
+      const isDark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', isDark);
+
+      document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+        if (btn.dataset.themeBtn === mode) {
+          btn.classList.add('bg-blue-600', 'text-white');
+        } else {
+          btn.classList.remove('bg-blue-600', 'text-white');
+        }
+      });
+    }
+
+    // 原生 HTML5 Canvas 2x 高清渲染分享卡片
+    function renderCardToCanvas() {
+      const canvas = document.getElementById('export-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = 880, H = 520;
+      canvas.width = W;
+      canvas.height = H;
+
+      let bgGrad, textMain, textSub, boxFill, accentColor, borderColor;
+      if (currentSkin === 'frost') {
+        bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, '#ffffff');
+        bgGrad.addColorStop(1, '#f1f5f9');
+        textMain = '#0f172a';
+        textSub = '#64748b';
+        boxFill = 'rgba(15, 23, 42, 0.04)';
+        accentColor = '#2563eb';
+        borderColor = '#cbd5e1';
+      } else if (currentSkin === 'terminal') {
+        bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, '#090d0b');
+        bgGrad.addColorStop(1, '#0d1512');
+        textMain = '#ecfdf5';
+        textSub = '#6ee7b7';
+        boxFill = 'rgba(16, 185, 129, 0.08)';
+        accentColor = '#34d399';
+        borderColor = 'rgba(16, 185, 129, 0.35)';
+      } else {
+        bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, '#1e293b');
+        bgGrad.addColorStop(0.55, '#0f172a');
+        bgGrad.addColorStop(1, '#090d16');
+        textMain = '#f8fafc';
+        textSub = '#94a3b8';
+        boxFill = 'rgba(255, 255, 255, 0.05)';
+        accentColor = '#60a5fa';
+        borderColor = 'rgba(148, 163, 184, 0.25)';
+      }
+
+      roundRect(ctx, 0, 0, W, H, 32);
+      ctx.fillStyle = bgGrad;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+
+      const r = lastResult;
+
+      ctx.fillStyle = textSub;
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('●  VPS 剩余价值评估单', 48, 66);
+
+      ctx.fillStyle = textMain;
+      ctx.font = 'bold 36px sans-serif';
+      ctx.fillText(r.name.slice(0, 28), 48, 118);
+
+      ctx.fillStyle = textSub;
+      ctx.font = '22px sans-serif';
+      ctx.fillText(r.spec.slice(0, 44), 48, 154);
+
+      const badgeTxt = `${r.cycleName} · ${r.cycleDays}天`;
+      ctx.font = 'bold 20px sans-serif';
+      const bw = ctx.measureText(badgeTxt).width + 36;
+      roundRect(ctx, W - 48 - bw, 44, bw, 44, 12);
+      ctx.fillStyle = boxFill;
+      ctx.fill();
+      ctx.fillStyle = textMain;
+      ctx.fillText(badgeTxt, W - 48 - bw + 18, 73);
+
+      roundRect(ctx, 48, 184, W - 96, 156, 20);
+      ctx.fillStyle = boxFill;
+      ctx.fill();
+
+      ctx.fillStyle = textSub;
+      ctx.font = '20px sans-serif';
+      ctx.fillText('剩余价值 (折合 CNY)', 76, 224);
+
+      ctx.fillStyle = textMain;
+      ctx.font = 'bold 46px monospace';
+      ctx.fillText(`¥${r.remainCny.toFixed(2)}`, 76, 280);
+
+      ctx.fillStyle = textSub;
+      ctx.font = '20px monospace';
+      ctx.fillText(`≈ ${r.symbol}${r.remainOrig.toFixed(2)} ${r.currency}`, 76, 316);
+
+      ctx.strokeStyle = borderColor;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 206);
+      ctx.lineTo(W / 2, 318);
+      ctx.stroke();
+
+      const rightX = W / 2 + 32;
+      ctx.fillStyle = textSub;
+      ctx.font = '20px sans-serif';
+      const premLabel = Math.abs(r.premiumCny) < 0.01 ? '平价出' : (r.premiumCny > 0 ? `溢价 +¥${r.premiumCny.toFixed(1)}` : `折价 -¥${Math.abs(r.premiumCny).toFixed(1)}`);
+      ctx.fillText(`建议交易总价 (${premLabel})`, rightX, 224);
+
+      ctx.fillStyle = accentColor;
+      ctx.font = 'bold 46px monospace';
+      ctx.fillText(`¥${r.totalCny.toFixed(2)}`, rightX, 280);
+
+      ctx.fillStyle = textSub;
+      ctx.font = '20px monospace';
+      ctx.fillText(`日均 ¥${r.dailyCny.toFixed(2)}/天`, rightX, 316);
+
+      const rows = [
+        ['续费价格 / 汇率', `${r.price.toFixed(2)} ${r.currency} · 1:${r.rate.toFixed(4)}`],
+        ['交易日期 → 到期日期', `${r.tradeDate} → ${r.expireDate}`],
+        ['剩余有效时长', `${r.remainDays} 天 (${(r.ratio * 100).toFixed(1)}%)`]
+      ];
+      rows.forEach((item, idx) => {
+        const y = 388 + idx * 42;
+        ctx.fillStyle = textSub;
+        ctx.font = '21px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(item[0], 48, y);
+
+        ctx.fillStyle = textMain;
+        ctx.font = 'bold 21px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(item[1], W - 48, y);
+      });
+      ctx.textAlign = 'left';
+      return canvas;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    async function exportCardImage(action) {
+      const canvas = renderCardToCanvas();
+      if (action === 'download') {
+        const link = document.createElement('a');
+        link.download = `VPS估值_${lastResult.name.replace(/\s+/g, '_')}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('高清交易卡片图片已保存');
+      } else {
+        try {
+          canvas.toBlob(async blob => {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('卡片图片已复制到剪贴板，可直接粘贴发帖');
+          });
+        } catch (err) {
+          showToast('当前浏览器不支持直接复制图片，请点击「保存 2x 图片」');
+        }
+      }
+    }
+
+    // 一键复制 NodeSeek 发帖 Markdown 表格
+    async function copyNodeSeekPost() {
+      const r = lastResult;
+      const premText = Math.abs(r.premiumCny) < 0.01
+        ? '¥0.00 (平价出)'
+        : (r.premiumCny > 0 ? `+¥${r.premiumCny.toFixed(2)} (溢价)` : `-¥${Math.abs(r.premiumCny).toFixed(2)} (折价)`);
+
+      const md = [
+        `### 📦 【出】${r.name}`,
+        ``,
+        `| 项目 | 详情 |`,
+        `| :--- | :--- |`,
+        `| **套餐配置** | ${r.spec} |`,
+        `| **续费价格** | ${r.price.toFixed(2)} ${r.currency} / ${r.cycleName} (${r.cycleDays}天) |`,
+        `| **交易日期** | ${r.tradeDate} |`,
+        `| **到期时间** | ${r.expireDate} (剩余 **${r.remainDays}** 天) |`,
+        `| **参考汇率** | 1 ${r.currency} = ${r.rate.toFixed(4)} CNY |`,
+        `| **剩余价值** | ¥${r.remainCny.toFixed(2)} (日均 ¥${r.dailyCny.toFixed(2)}) |`,
+        `| **溢价/折价** | ${premText} |`,
+        `| **明盘总价** | **¥${r.totalCny.toFixed(2)}** |`,
+        ``,
+        `> 有意请私信或评论联系，支持中介 / 先款。`
+      ].join('\n');
+
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast('已复制 NodeSeek 发帖格式，可直接粘贴发布');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = md;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('已复制 NodeSeek 发帖格式');
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }, 2400);
+    }
+  </script>
+</body>
+</html>
